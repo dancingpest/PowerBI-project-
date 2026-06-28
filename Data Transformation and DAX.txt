@@ -1,0 +1,190 @@
+Data Transformation
+
+Standardized missing or non-numerical values. Replaced 'NA' with 'null' from rating and count columns
+
+Converted columns to correct data type.
+
+Converted Emergency Services and meets criteria for birthing to whole numbers in a different column. 
+'Yes' to 1 and 'No' or blank to 0.
+
+Renamed count columns for future split.
+
+Created lookup tables for State, County/Parish, HospitalType, HospitalOwnership, then removed duplicate from each lookup table.
+, 
+Unpivoted performance domain counts into a separate table and then split them into domain and measure.
+
+Created a new measure tabled named " All measure"
+Created HospitalsByType measures using DAX also PctBirthingFriendly ,PctEmergency, AvgOverallRating , TotalHospitals.
+
+Hospital Count = COUNTROWS(HOSPITAL)
+AvgOverallRating = AVERAGE(HOSPITAL[Hospital overall rating])
+PctBirthingFriendly = DIVIDE(CALCULATE(COUNTROWS(Hospital), HOSPITAL[Meets criteria for birthing friendly designation] = "Y"),[Hospital Count])
+PctEmergency = DIVIDE(CALCULATE(COUNTROWS(Hospital), Hospital[Emergency Services] = "Yes"),[Hospital Count])
+
+HospitalbyBirthingfreindly = CALCULATE(SUM(HOSPITAL[Birthing Friendly Flag]))
+
+
+PctBetter = DIVIDE(CALCULATE(SUM(FactPerformanceMeasure[Value]),
+FactPerformanceMeasure[Measure] = "Better"),
+ CALCULATE(SUM(FactPerformanceMeasure[Value])))
+
+PctWorse = DIVIDE(
+    CALCULATE(SUM(FactPerformanceMeasure[Value]),
+              FactPerformanceMeasure[Measure] = "Worse"),
+    CALCULATE(SUM(FactPerformanceMeasure[Value])))
+
+PctNoDifferent = 
+DIVIDE(
+    CALCULATE(SUM(FactPerformanceMeasure[Value]),
+              FactPerformanceMeasure[Measure] = "NoDifferent"),
+    CALCULATE(SUM(FactPerformanceMeasure[Value]))
+)
+
+HighPerformingHospitals = 
+CALCULATE(
+    COUNTROWS(Hospital),
+    FILTER(
+        Hospital,
+        Hospital[Hospital Overall Rating] >= SELECTEDVALUE(RatingThreshold[RatingThreshold])
+    )
+)
+
+
+LowPerformingHospitals = 
+CALCULATE(
+    COUNTROWS(Hospital),
+    FILTER(
+        Hospital,
+        Hospital[Hospital Overall Rating] < SELECTEDVALUE(RatingThreshold[RatingThreshold])
+    )
+)
+
+
+Adding worse value to better 
+
+ProjectedReadmitBetter = 
+CALCULATE(
+    SUM(FactPerformanceMeasure[Value]),
+    FactPerformanceMeasure[Domain] = "READM",
+    FactPerformanceMeasure[Measure] = "Better"
+)
++
+CALCULATE(
+    SUM(FactPerformanceMeasure[Value]) * SELECTEDVALUE(MeasureImprovement[MeasureImprovement]),
+    FactPerformanceMeasure[Domain] = "READM",
+    FactPerformanceMeasure[Measure] = "Worse"
+)
+
+
+ProjectedSafetyBetter = 
+CALCULATE(
+    SUM(FactPerformanceMeasure[Value]),
+    FactPerformanceMeasure[Domain] = "Safety",
+    FactPerformanceMeasure[Measure] = "Better"
+)
++
+CALCULATE(
+    SUM(FactPerformanceMeasure[Value]) * SELECTEDVALUE(MeasureImprovement[MeasureImprovement]),
+    FactPerformanceMeasure[Domain] = "Safety",
+    FactPerformanceMeasure[Measure] = "Worse"
+)
+
+
+
+PctHighPerforming = 
+DIVIDE([HighPerformingHospitals],
+       [HighPerformingHospitals] + [LowPerformingHospitals])
+
+PctReadmBetter = 
+DIVIDE(
+    CALCULATE(
+        SUM(FactPerformanceMeasure[Value]),
+        FactPerformanceMeasure[Domain] = "READM",
+        FactPerformanceMeasure[Measure] = "Better"
+    ),
+    CALCULATE(
+        SUM(FactPerformanceMeasure[Value]),
+        FactPerformanceMeasure[Domain] = "READM"
+    )
+)
+
+
+PctSafetyBetter = 
+DIVIDE(
+    CALCULATE(
+        SUM(FactPerformanceMeasure[Value]),
+        FactPerformanceMeasure[Domain] = "Safety",
+        FactPerformanceMeasure[Measure] = "Better"
+    ),
+    CALCULATE(
+        SUM(FactPerformanceMeasure[Value]),
+        FactPerformanceMeasure[Domain] = "Safety"
+    )
+)
+
+
+AvgBetterSafetyReadm = 
+DIVIDE([PctSafetyBetter] + [PctReadmBetter], 2)
+
+
+WorseCount =
+CALCULATE(
+    COUNTROWS(FactPerformanceMeasure),
+    FactPerformanceMeasure[Measure] = "Worse"
+)
+
+
+
+BetterCount = 
+CALCULATE(
+    COUNTROWS(FactPerformanceMeasure),
+    FactPerformanceMeasure[Measure] = "Better"
+)
+
+NoDiffCount = 
+CALCULATE(
+    COUNTROWS(FactPerformanceMeasure),
+    FactPerformanceMeasure[Measure] = "NoDifferent"
+)
+
+
+BaselinePctSafetyBetter =
+DIVIDE(
+    CALCULATE(
+        COUNTROWS(FactPerformanceMeasures),
+        FactPerformanceMeasures[Domain] = "Safety",
+        FactPerformanceMeasures[Category] = "Better"
+    ),
+    CALCULATE(
+        COUNTROWS(FactPerformanceMeasures),
+        FactPerformanceMeasures[Domain] = "Safety"
+    )
+)
+
+
+ProjectedPctBetter = 
+DIVIDE(
+    CALCULATE(
+        COUNTROWS(FactPerformanceMeasure),
+        FactPerformanceMeasure[Measure] = "Better"
+    )
+    +
+    ( [MeasureImprovement Value] *
+      CALCULATE(
+          COUNTROWS(FactPerformanceMeasure),
+          FactPerformanceMeasure[Measure] = "Worse"
+      )
+    ),
+    COUNTROWS(FactPerformanceMeasure)
+)
+
+
+ProjectedHighPerformingHospitals = 
+CALCULATE(
+    COUNTROWS(HOSPITAL),
+    FILTER(
+        HOSPITAL,
+        HOSPITAL[Hospital overall rating] >= SELECTEDVALUE(RatingThreshold[RatingThreshold])
+            && [ProjectedPctBetter] >= 0.05
+    )
+)
